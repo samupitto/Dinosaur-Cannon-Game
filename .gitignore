@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+leaderboard.txt
+login_session.txt
+shot-*.png
+.venv/

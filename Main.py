@@ -1,5 +1,14 @@
+import os
+
 from kivy.config import Config
-Config.set('graphics', 'fullscreen', 'auto') #Set fullscreen automatically
+
+# Windowed by default so the game also runs on laptops / in a VM;
+# set DINO_FULLSCREEN=1 for the original fullscreen behaviour.
+if os.environ.get("DINO_FULLSCREEN") == "1":
+    Config.set("graphics", "fullscreen", "auto")
+else:
+    Config.set("graphics", "width", "1280")
+    Config.set("graphics", "height", "720")
 from kivy.app import App
 from kivy.uix.widget import Widget
 from kivy.graphics import Color, Ellipse, Rectangle, Rotate, Translate, PushMatrix, PopMatrix
@@ -19,12 +28,43 @@ import math
 import random
 import threading
 import time
-import os
 
 
 #constant used to abjust the value (dimension,speed) of object when a different resolution is used
 ww=Window.width/2520
 wh=Window.height/1680
+
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def asset(*parts):
+    """Absolute path to a bundled asset, independent of the working directory."""
+    return os.path.join(BASE_DIR, *parts)
+
+
+class _SilentSound:
+    """Drop-in replacement when an audio file is missing or cannot load.
+
+    SoundLoader.load() returns None on some platforms, and the game used to
+    crash on ``sound.loop = True`` / ``sound.play()``.
+    """
+
+    loop = False
+    volume = 1.0
+    state = "stop"
+
+    def play(self):
+        self.state = "play"
+
+    def stop(self):
+        self.state = "stop"
+
+
+def load_sound(filename):
+    path = asset("music", filename)
+    sound = SoundLoader.load(path) if os.path.exists(path) else None
+    return sound if sound is not None else _SilentSound()
 
 
 
@@ -109,8 +149,14 @@ def read_leaderboard(file_path):
     with open(file_path, 'r') as file:
         for line in file:
             if line.strip():  # Skip empty lines
-                name, points, image_path = line.strip().split(',')
-                leaderboard[name] = {'points': int(points), 'image_path': image_path}
+                parts = line.strip().rsplit(',', 2)
+                if len(parts) != 3:
+                    continue
+                name, points, image_path = parts
+                try:
+                    leaderboard[name] = {'points': int(points), 'image_path': image_path}
+                except ValueError:
+                    continue
     return leaderboard
 
 def write_leaderboard(file_path, leaderboard):
@@ -188,11 +234,12 @@ class LoginScreen(Screen):
     def __init__(self, login_manager, **kwargs):
         super().__init__(**kwargs)
         self.login_manager = login_manager
-
+        with self.canvas.before:
+            self.background = Rectangle(source=asset("img", "dinosfondo.jpg"), pos=(0, 0), size=(Window.width, Window.height))
         layout = FloatLayout()
 
         #Mascotte image
-        layout.add_widget(Image(size_hint=(None, None), size=(600, 1000), pos_hint={'center_x': 0.8, 'center_y': 0.3}, source="./img/mascotte.png"))
+        layout.add_widget(Image(size_hint=(None, None), size=(600*ww, 1000*wh), pos_hint={'center_x': 0.8, 'center_y': 0.3}, source=asset("img", "mascotte.png")))
         
         # Title Label
         layout.add_widget(Label(text='INSERT YOUR USERNAME', font_size='40sp', bold=True, color=(1, 0, 0, 1), 
@@ -215,7 +262,7 @@ class LoginScreen(Screen):
         self.add_widget(layout)
 
     def check_username(self, instance): #Check if a player is already registered to the game
-        username = self.username_input.text
+        username = self.username_input.text.strip().replace(',', '')
         if username:
             if self.login_manager.user_exists(username): #If the player is already registered , skip to the main menu, else make them select an avatar
                 self.login_manager.login(username)
@@ -226,29 +273,29 @@ class LoginScreen(Screen):
     def show_avatar_selection(self):
         self.clear_widgets()
         layout = FloatLayout()
-        layout.add_widget(Image(size_hint=(None, None), size=(600, 1000), pos_hint={'center_x': 0.8, 'center_y': 0.3}, source="./img/mascotte.png"))
+        layout.add_widget(Image(size_hint=(None, None), size=(600*ww, 1000*wh), pos_hint={'center_x': 0.8, 'center_y': 0.3}, source=asset("img", "mascotte.png")))
         layout.add_widget(Label(text='CHOOSE YOUR AVATAR', font_size='40sp', bold=True, color=(1, 0, 0, 1), 
                                 size_hint=(None, None), size=(300, 50), pos_hint={'center_x': 0.5, 'center_y': 0.9}))
 
         # Avaible Avatar images
         self.avatar_images = [
-            "./img/tricerabro_icon.png",
-            "./img/pterodabro_icon.png",
-            "./img/stegosabro_icon.png",
-            "./img/tyrannobro_icon.png",
-            "./img/velocibro_icon.png",
-            "./img/brontosabro.png",
-            "./img/calciosabro.png",
-            "./img/tramontosabro.png",
-            "./img/pokersabro.png",
-            "./img/gamersabro.png",
-            "./img/pancakesabro.png",
-            "./img/piscinasabro.png"
+            "img/tricerabro_icon.png",
+            "img/pterodabro_icon.png",
+            "img/stegosabro_icon.png",
+            "img/tyrannobro_icon.png",
+            "img/velocibro_icon.png",
+            "img/brontosabro.png",
+            "img/calciosabro.png",
+            "img/tramontosabro.png",
+            "img/pokersabro.png",
+            "img/gamersabro.png",
+            "img/pancakesabro.png",
+            "img/piscinasabro.png"
         ]
         self.selected_image_index = 0
 
         # Display the first avatar image
-        self.avatar_image = Image(source=self.avatar_images[self.selected_image_index], size_hint=(None, None), size=(500*ww, 500*ww), pos_hint={'center_x': 0.5, 'center_y': 0.6})
+        self.avatar_image = Image(source=asset(self.avatar_images[self.selected_image_index]), size_hint=(None, None), size=(500*ww, 500*ww), pos_hint={'center_x': 0.5, 'center_y': 0.6})
         layout.add_widget(self.avatar_image)
 
         # Left button to switch the image
@@ -270,14 +317,14 @@ class LoginScreen(Screen):
 
     def switch_image_left(self, instance):
         self.selected_image_index = (self.selected_image_index - 1) % len(self.avatar_images)
-        self.avatar_image.source = self.avatar_images[self.selected_image_index]
+        self.avatar_image.source = asset(self.avatar_images[self.selected_image_index])
 
     def switch_image_right(self, instance):
         self.selected_image_index = (self.selected_image_index + 1) % len(self.avatar_images)
-        self.avatar_image.source = self.avatar_images[self.selected_image_index]
+        self.avatar_image.source = asset(self.avatar_images[self.selected_image_index])
 
     def save_user(self, instance):      #Save the user data (username and image) and update login state
-        username = self.username_input.text
+        username = self.username_input.text.strip().replace(',', '')
         selected_image = self.avatar_images[self.selected_image_index]
         self.login_manager.add_user_to_leaderboard(username, selected_image)
         self.login_manager.login(username)
@@ -302,11 +349,11 @@ class Top3Screen(Screen):
     def __init__(self, **dinobros):
         super(Top3Screen, self).__init__(**dinobros)
         with self.canvas.before:
-            self.background= Rectangle(source="./img/podium.png",size=(Window.width,Window.height),pos=(0,0))
+            self.background= Rectangle(source=asset("img", "podium.png"),size=(Window.width,Window.height),pos=(0,0))
         self.layout = FloatLayout()
         self.add_widget(self.layout)
         self.entries = []
-        self.background_music =SoundLoader.load('./music/Jurassic Groove.mp3')
+        self.background_music =load_sound('Jurassic Groove.mp3')
 
         # Create widgets for the top 3 entries
         for i in range(3):
@@ -348,7 +395,7 @@ class Top3Screen(Screen):
         for i, (img, name_label, points_label) in enumerate(self.entries):  #Extract the top 3 players 
             if i < len(sorted_leaderboard):
                 name, data = sorted_leaderboard[i]
-                img.source = data['image_path']
+                img.source = data['image_path'] if os.path.isabs(data['image_path']) else asset(data['image_path'])
                 name_label.text = name
                 points_label.text = str(data['points'])
 
@@ -459,27 +506,27 @@ class MainMenu(Screen): #the buttons images are part of the background, invisibl
         super().__init__(**kwargs)
         self.login_manager = login_manager
         #Start Button
-        self.start_btn = Button(size_hint=(None, None), size=(300, 125), background_color=(0, 0, 0, 0))
+        self.start_btn = Button(text='PLAY', bold=True, font_size='28sp', size_hint=(None, None), size=(300*ww, 125*wh), background_color=(0.15, 0.45, 0.2, 0.92))
         self.start_btn.pos_hint = {'center_x': 0.41, 'center_y': 0.065}
         self.start_btn.bind(on_release=lambda x: App.get_running_app().switch_screen('modality')) #Bind the action to the switch screen function
         self.add_widget(self.start_btn)
         #Exit Game Button
-        self.stop_btn = Button(size_hint=(None, None), size=(325, 125), pos_hint={'center_x': 0.74, 'center_y': 0.065}, background_color=(0, 0, 0, 0))
+        self.stop_btn = Button(text='EXIT', bold=True, font_size='28sp', size_hint=(None, None), size=(325*ww, 125*wh), pos_hint={'center_x': 0.74, 'center_y': 0.065}, background_color=(0.6, 0.15, 0.15, 0.92))
         self.stop_btn.bind(on_release=lambda x: App.get_running_app().stop())
         self.add_widget(self.stop_btn)
         #Option Button
-        self.menu_btn = Button(size_hint=(None, None), size=(325, 125), pos_hint={'center_x': 0.583, 'center_y': 0.065}, background_color=(0, 0, 0, 0))
+        self.menu_btn = Button(text='OPTIONS', bold=True, font_size='28sp', size_hint=(None, None), size=(325*ww, 125*wh), pos_hint={'center_x': 0.583, 'center_y': 0.065}, background_color=(0.2, 0.3, 0.55, 0.92))
         self.menu_btn.bind(on_release=lambda x: App.get_running_app().switch_screen('option'))
         self.add_widget(self.menu_btn)
         #Help Button
-        self.help_btn = Button(size_hint=(None, None), size=(325, 125), pos_hint={'center_x': 0.245, 'center_y': 0.065}, background_color=(0, 0, 0, 0))
+        self.help_btn = Button(text='HELP', bold=True, font_size='28sp', size_hint=(None, None), size=(325*ww, 125*wh), pos_hint={'center_x': 0.245, 'center_y': 0.065}, background_color=(0.45, 0.35, 0.15, 0.92))
         self.help_btn.bind(on_release=lambda x: App.get_running_app().switch_screen('help'))
         self.add_widget(self.help_btn)
 
         with self.canvas.before:
-            self.background = Rectangle(source="./img/dinosaurscreen.png", pos=(0, 0), size=(Window.width, Window.height))
+            self.background = Rectangle(source=asset("img", "dinosaurscreen.png"), pos=(0, 0), size=(Window.width, Window.height))
 
-        self.background_music = SoundLoader.load('./music/Your Jurassic Era.mp3')
+        self.background_music = load_sound('Your Jurassic Era.mp3')
         self.background_music.loop = True
 
     
@@ -540,7 +587,7 @@ class ModalityMenu(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         with self.canvas.before:
-           self.background= Rectangle(source="./img/dinosfondo.jpg",pos=(0,0),size=(Window.width,Window.height)) #ugly
+           self.background= Rectangle(source=asset("img", "dinosfondo.jpg"),pos=(0,0),size=(Window.width,Window.height)) #ugly
         layout = FloatLayout()
         #Main Game Button
         main_game_btn = Button(text="Main Game", size_hint=(None, None), size=(300 * ww, 125 * wh),
@@ -575,7 +622,7 @@ class Bullet(Widget):
         self.powerbar=powerbar
         with self.canvas:
             self.ellipse_color = Color(1, 1, 1, 1)
-            self.proj = Rectangle(size=(15*ww, 15*ww), source=("./img/goma.png"), pos=(3000, 3000))  # Charateristic of the bullet
+            self.proj = Rectangle(size=(15*ww, 15*ww), source=asset("img", "goma.png"), pos=(3000, 3000))  # Charateristic of the bullet
         
 
     def set_pos(self, x, y): #Change position of the bullet
@@ -610,7 +657,7 @@ class PowerBar(Widget):
 
         with self.canvas:
             self.container_powe = Color(1, 1, 1, 1)
-            self.container_powe = Rectangle(pos=(Window.width / 1.7, Window.height / 1.2), size=((1423 / 1.5)*ww, (323 / 1.5)*wh), source="./img/powerbar.png") #Outer Frame
+            self.container_powe = Rectangle(pos=(Window.width / 1.7, Window.height / 1.2), size=((1423 / 1.5)*ww, (323 / 1.5)*wh), source=asset("img", "powerbar.png")) #Outer Frame
 
 
 class Mirror(Widget):
@@ -713,12 +760,12 @@ class Laser(Widget):
 class Velociraptor(Widget):
     def __init__(self, **dinobros):
         super().__init__(**dinobros)
-        self.enemy_music = SoundLoader.load('./music/roar.mp3')
+        self.enemy_music = load_sound('roar.mp3')
         self.IsColliding=False
 
         with self.canvas:
             self.obj = Color(1, 1, 1, 1)
-            self.obj = Rectangle(source="./img/winipo.png", pos=(Window.width / 1.5, Window.height / 18), size=(250*ww, 400*wh)) #Enemy Charateristic
+            self.obj = Rectangle(source=asset("img", "winipo.png"), pos=(Window.width / 1.5, Window.height / 18), size=(250*ww, 400*wh)) #Enemy Charateristic
 
 #Main Character 
 class Tank(Widget):
@@ -746,10 +793,10 @@ class Tank(Widget):
             self.cannon_translation = Translate(cannon_base_x, cannon_base_y)
             self.cannon_rotation = Rotate(origin=(0, self.cannon_size[1] / 4))
 
-            self.cannon = Rectangle(source="./img/Cannons.png", pos=(-self.cannon_size[0] / 2, self.cannon_size[1] / 4), size=self.cannon_size)
+            self.cannon = Rectangle(source=asset("img", "Cannons.png"), pos=(-self.cannon_size[0] / 2, self.cannon_size[1] / 4), size=self.cannon_size)
             PopMatrix()
 
-            self.proj = Rectangle(source="./img/TankV1.png", pos=(posx, posy), size=(sizex, sizey))
+            self.proj = Rectangle(source=asset("img", "TankV1.png"), pos=(posx, posy), size=(sizex, sizey))
 
     def movement(self):
             step_size = Window.width / 8 * 0.02  # Velocità di movimento
@@ -794,7 +841,7 @@ class Meteor(Widget):
             PushMatrix()
             self.meteor = Color(1, 1, 1, 1)
             self.meteor_rotation = Rotate(angle=0, origin=(self.meteor_spawn, Window.height +350*wh))
-            self.meteor = Rectangle(size=(200*ww, 350*wh), pos=(self.meteor_spawn, Window.height+350*wh), source="./img/meteor.png") #Meteor Charaterstci
+            self.meteor = Rectangle(size=(200*ww, 350*wh), pos=(self.meteor_spawn, Window.height+350*wh), source=asset("img", "meteor.png")) #Meteor Charaterstci
             PopMatrix()
         with self.canvas:
             self.proj = Color(0, 0, 0, 0)
@@ -827,13 +874,13 @@ class Caller(Widget):
         self.IsColliding=False
         self.nondeadly=True
         self.powerbar=powerbar
-        self.meteor_sound = SoundLoader.load('./music/meteor.mp3')
-        self.caller_sound = SoundLoader.load('./music/caller.mp3')
+        self.meteor_sound = load_sound('meteor.mp3')
+        self.caller_sound = load_sound('caller.mp3')
         self.caller_sound.volume = 0.1
-        self.impact_sound = SoundLoader.load('./music/impatto.mp3')
+        self.impact_sound = load_sound('impatto.mp3')
         with self.canvas:
             self.proj = Color(1, 1, 1, 1)
-            self.proj = Rectangle(size=(80*ww, 80*ww), pos=(3000, 3000), source="./img/meteor_caller.png")  # Caller Object Charateristic (object thrown by tank)
+            self.proj = Rectangle(size=(80*ww, 80*ww), pos=(3000, 3000), source=asset("img", "meteor_caller.png"))  # Caller Object Charateristic (object thrown by tank)
 
     def set_pos(self, x, y): #caller object position
         self.proj.pos = (x, y)
@@ -902,7 +949,7 @@ class Pterodactyl(Widget):
 
         with self.canvas:
             self.ptero = Color(1, 1, 1, 1)
-            self.ptero = Rectangle(size=(300*ww, 300*ww), pos=(100*ww, 1200*wh), source="./img/ptero.png")
+            self.ptero = Rectangle(size=(300*ww, 300*ww), pos=(100*ww, 1200*wh), source=asset("img", "ptero.png"))
         with self.canvas:
             self.obj=Color(0,0,0,0)
             self.obj=Rectangle(size=(300*ww, 300*ww), pos=(100*ww, 1200*wh))
@@ -937,7 +984,7 @@ class Rock(Widget):
         self.hard=True
         with self.canvas:
             self.obj = Color(1, 1, 1, 1)
-            self.obj = Rectangle(size=(450*ww, 550*wh), pos=(Window.width / 2 - 100*ww, -50*wh), source="./img/roccia_grossa.png")
+            self.obj = Rectangle(size=(450*ww, 550*wh), pos=(Window.width / 2 - 100*ww, -50*wh), source=asset("img", "roccia_grossa.png"))
 
 
 #Final Boss Class
@@ -952,7 +999,7 @@ class Boss(Widget):
 
         #LifeBar
         with self.canvas:
-            self.boss_canvas = Rectangle(size=(-1024, 962), pos=(Window.width, 3000), source="./img/bossosauro.png")
+            self.boss_canvas = Rectangle(size=(-1024, 962), pos=(Window.width, 3000), source=asset("img", "bossosauro.png"))
             self.lifebar= Color(1,0,0,1)
             self.lifebar = Rectangle (size=(550*ww,30*wh),pos=(Window.width - 812*ww, 3100*wh))
 
@@ -973,7 +1020,7 @@ class Boss(Widget):
         
         with self.canvas:
             self.obj= Color(0.8,0.5,1,1)
-            self.obj= Ellipse(size=(100,100),pos=(0,9000), source="./img/target.png")
+            self.obj= Ellipse(size=(100,100),pos=(0,9000), source=asset("img", "target.png"))
             self.IsColliding=False
         
     def target_pos(self): #Set the position of the weak points
@@ -995,13 +1042,13 @@ class GameScreen(Screen):
         self.main_active = True
         if self.background_music:
             self.background_music.play()
+        if not getattr(self, '_widgets_ready', False):
+            self.setup_widgets()
+            self._widgets_ready = True
         Clock.schedule_interval(self.update, 1 / 60)
         self._keyboard = Window.request_keyboard(self._on_keyboard_closed, self)
         self._keyboard.bind(on_key_down=self._on_key_down)
         self._keyboard.bind(on_key_up=self._on_key_up)
-        
-        # Initialize all widgets and add them to the screen
-        self.setup_widgets()
     
     def on_leave(self):
         self.cleanup()
@@ -1016,8 +1063,6 @@ class GameScreen(Screen):
             self._keyboard.unbind(on_key_up=self._on_key_up)
            
 
-        # Remove all widgets
-        self.clear_widgets()
 
         # Reset variables
         self.laser.IsActive = False
@@ -1047,8 +1092,11 @@ class GameScreen(Screen):
         
 
         self.point_counter = 1
+        self.objects = []
+        self.projectiles = []
+        self._keyboard = None
 
-        self.background_music = SoundLoader.load('./music/Survive the dinos.mp3')  # music
+        self.background_music = load_sound('Survive the dinos.mp3')  # music
         if self.background_music:
             self.background_music.loop = True  # Loop the music
 
@@ -1060,7 +1108,7 @@ class GameScreen(Screen):
         self.objects=[]
         self.projectiles=[]
         with self.canvas.before:
-            self.background = Rectangle(source="./img/background1.png", pos=(0, 0), size=(Window.width, Window.height))
+            self.background = Rectangle(source=asset("img", "background1.png"), pos=(0, 0), size=(Window.width, Window.height))
         
         self.back_btn = Button(text="Back to Menu", size_hint=(None, None), size=(250 * ww, 90 * wh),
                                pos_hint={'center_x': 0.05, 'center_y': 0.05}, background_color=(194 / 255, 178 / 255, 128 / 255, 1))
@@ -1116,7 +1164,6 @@ class GameScreen(Screen):
         
         
 
-        Clock.schedule_interval(self.laser.update_color, 0)
 
         
         self.enemy.enemy=self.enemy.obj
@@ -1179,7 +1226,7 @@ class GameScreen(Screen):
                     self.pt.IsColliding=True
                     self.ptero_dead=True
                     self.background_music.stop()
-                    self.background_music=SoundLoader.load('./music/CYRANNUS ROARING.mp3')
+                    self.background_music=load_sound('CYRANNUS ROARING.mp3')
                     self.background_music.play()
                     self.background_music.loop = True 
                 else:
@@ -1187,7 +1234,7 @@ class GameScreen(Screen):
                     self.boss.boss_canvas.pos=(Window.width,3000)
                     self.boss.lifebar.pos = (3300,5000)
                     self.background_music.stop()
-                    self.background_music=SoundLoader.load('./music/Survive the dinos.mp3')
+                    self.background_music=load_sound('Survive the dinos.mp3')
                     self.background_music.play()
                     self.background_music.loop = True 
                 #print(self.boss.boss_battle)"""
@@ -1202,8 +1249,9 @@ class GameScreen(Screen):
 
 
 
-    def update(self, dt): 
-
+    def update(self, dt):
+        if not getattr(self, '_widgets_ready', False):
+            return
         collision_manager(self.projectiles,self.objects) #function that manager all the collisions
 
         if self.point_counter%9==0:
@@ -1216,7 +1264,7 @@ class GameScreen(Screen):
             self.pt.IsColliding=True
             self.ptero_dead=True
             self.background_music.stop()
-            self.background_music=SoundLoader.load('./music/CYRANNUS ROARING.mp3')
+            self.background_music=load_sound('CYRANNUS ROARING.mp3')
             self.background_music.play()
             self.background_music.loop = True 
             self.objects.append(self.boss.hitbox1)
@@ -1232,7 +1280,7 @@ class GameScreen(Screen):
             self.boss.boss_canvas.pos=(Window.width,3000)
             self.boss.lifebar.pos = (3300,10000)
             self.background_music.stop()
-            self.background_music=SoundLoader.load('./music/Survive the dinos.mp3')
+            self.background_music=load_sound('Survive the dinos.mp3')
             self.background_music.play()
             self.background_music.loop = True 
             self.boss.obj.pos=(0,9000)
@@ -1426,8 +1474,6 @@ class Estinzione(Screen):
         self.meteor_speed = 15 * ww
         self.meteor_interval = 2
         self.time_elapsed = 0
-        self.meteors = []
-        self.meteors_to_remove = []
         self.player.pos = (Window.width / 30, Window.height / 15)
         self.cannon_rotation.angle = 0
 
@@ -1436,9 +1482,10 @@ class Estinzione(Screen):
             self._keyboard.unbind(on_key_up=self._on_key_up)
             self._keyboard = None
 
-        for meteor in self.meteors:
+        for meteor in list(self.meteors):
             self.remove_widget(meteor)
         self.meteors.clear()
+        self.meteors_to_remove.clear()
         self.background_music.stop()
 
     def __init__(self, **dinobros):
@@ -1458,10 +1505,11 @@ class Estinzione(Screen):
         self.meteors_to_remove = []  # List to mark meteors for removal
         self.meteor_interval = 2  # Initial interval in seconds
         self.time_elapsed = 0
-        self.background_music = SoundLoader.load('./music/End of Days.mp3')
+        self.background_music = load_sound('End of Days.mp3')
         self.background_music.loop = True
         self.keyPressed = set()
         
+        self.projectiles = []
         self.tank = Tank(self.keyPressed)
         self.add_widget(self.tank)
         self.laser = Laser(self.tank.proj,self.tank.cannon,self.tank.cannon_rotation)
@@ -1472,7 +1520,7 @@ class Estinzione(Screen):
         
 
         with self.canvas.before:
-            self.background = Rectangle(source="./img/estinzione_background.png", pos=(0, 0), size=(Window.width, Window.height))
+            self.background = Rectangle(source=asset("img", "estinzione_background.png"), pos=(0, 0), size=(Window.width, Window.height))
 
         self.player = self.tank.proj
         self.cannon = self.tank.cannon
@@ -1513,7 +1561,7 @@ class Estinzione(Screen):
         if self.Ext_mode and len(self.meteors) < MAX_METEORS:
             target = random.randint(100, Window.width - 100) #select the target (point where the meteor will fall)
             meteor = Meteor(None) #the meteor will be initialized to a random x position, FIXED 24-07-24
-            collision_manager(self.projectiles,meteor)
+            collision_manager(self.projectiles,[meteor])
             self.add_widget(meteor)
             self.meteors.append(meteor)
 
@@ -1552,7 +1600,7 @@ class Estinzione(Screen):
                     self.meteors_to_remove.append(meteor)
                     username = App.get_running_app().login_manager.get_username()
                     leaderboard = read_leaderboard(file_path)
-                    image_path = leaderboard[username]['image_path']
+                    image_path = leaderboard.get(username, {}).get('image_path', 'img/tyrannobro_icon.png')
                     update_leaderboard(file_path, username, self.point_counter, image_path)
                     self.background_music.stop()
                     App.get_running_app().switch_screen('leaderboard')
@@ -1585,7 +1633,7 @@ class Estinzione(Screen):
 
     def update(self, dt):  #update functions, regulate laser, tank
         if self.Ext_mode:
-            collision_manager(self.projectiles,meteor)
+            collision_manager(self.projectiles, list(self.meteors))
             if self.laser.IsActive:
                 self.laser.movement() #FIXED 24-07-24
 
@@ -1639,13 +1687,18 @@ class MyApp(App):
             elif screen_name == "login":
                 self.sm.add_widget(LoginScreen(self.login_manager, name='login'))
             elif screen_name == 'est':
-                self.extintion_menu = Estinzione(name='est')
+                if not hasattr(self, 'extintion_menu'):
+                    self.extintion_menu = Estinzione(name='est')
                 self.sm.add_widget(self.extintion_menu)
                 self.extintion_menu.background_music.volume = self.volume
             elif screen_name == 'option':
-                self.sm.add_widget(OptionMenu(self.login_manager, name='option'))
+                if not hasattr(self, 'option_menu'):
+                    self.option_menu = OptionMenu(self.login_manager, name='option')
+                self.sm.add_widget(self.option_menu)
             elif screen_name == 'modality':
-                self.sm.add_widget(ModalityMenu(name='modality'))
+                if not hasattr(self, 'modality_menu'):
+                    self.modality_menu = ModalityMenu(name='modality')
+                self.sm.add_widget(self.modality_menu)
             elif screen_name == 'leaderboard':
                 self.sm.add_widget(self.leaderboard_menu)
             elif screen_name == 'help':
@@ -1659,11 +1712,6 @@ class MyApp(App):
 
         self.sm.current = screen_name
 
-        # Remove all other screens except the current one
-        for screen in self.sm.screens[:]:
-            if screen.name != screen_name:
-                self.sm.remove_widget(screen)
-                #print("removed",screen)
 
     def set_volume(self, volume): #set the music volumes (data based from the slider in the option menu)
         self.main_menu.background_music.volume = volume
